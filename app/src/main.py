@@ -23,7 +23,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health/live":
-            self.reply(200, status="alive")
+            self.reply(200, status="alive", service="devices")
         elif self.path == "/health/ready":
             ready = time.monotonic() - started >= 3
             self.reply(200 if ready else 503, status="ready" if ready else "waiting")
