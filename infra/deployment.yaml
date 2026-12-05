@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devices
+  namespace: gitops03
+  labels:
+    app: devices
+    org.bstu.course: RSIOT
+    org.bstu.variant: "3"
+    org.bstu.slug: 230242-v3
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: devices
+  template:
+    metadata:
+      labels:
+        app: devices
+        org.bstu.course: RSIOT
+        org.bstu.variant: "3"
+        org.bstu.slug: 230242-v3
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: devices
+          image: ghcr.io/msergievich3-spec/devices:bootstrap
+          ports:
+            - name: http
+              containerPort: 8083
+          env:
+            - name: STU_ID
+              value: "230242"
+            - name: STU_VARIANT
+              valueFrom:
+                configMapKeyRef:
+                  name: variant-settings
+                  key: variant
+            - name: ALERT_THRESHOLD_C
+              value: "60"
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http

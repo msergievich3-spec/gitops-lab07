@@ -1,0 +1,81 @@
+name: gitops-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**']
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: gitops-main
+  cancel-in-progress: true
+
+jobs:
+  build-push-bump:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/devices
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run HTTP tests
+        working-directory: app
+        run: python -m unittest -v
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish image
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --push --build-arg "VERSION=$SHA" --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE:$SHA" app
+
+      - name: Bump image in Git
+        run: |
+          git fetch origin main
+          if ! git diff --quiet "$SHA" origin/main -- app/; then
+            echo "A newer application version is already on main."
+            exit 0
+          fi
+          git switch --detach origin/main
+          python3 - <<'PYTHON'
+          import os
+          import re
+          from pathlib import Path
+
+          manifest = Path("infra/deployment.yaml")
+          image = f"{os.environ['IMAGE']}:{os.environ['SHA']}"
+          updated, replacements = re.subn(
+              r"^([ ]+image: ).+$",
+              lambda match: match[1] + image,
+              manifest.read_text(),
+              flags=re.MULTILINE,
+          )
+          if replacements != 1:
+              raise SystemExit("Expected one image in infra/deployment.yaml")
+          manifest.write_text(updated)
+          PYTHON
+          git diff --quiet -- infra/deployment.yaml && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add infra/deployment.yaml
+          git commit -m "deploy: devices $SHA"
+          git push origin HEAD:main
