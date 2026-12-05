@@ -29,7 +29,7 @@ spec:
       terminationGracePeriodSeconds: 20
       containers:
         - name: devices
-          image: ghcr.io/msergievich3-spec/devices:ef034954c0c0abbbd73d600c605d021a1262f004
+          image: ghcr.io/msergievich3-spec/devices:e9c97c9d72c07c4871945d84be0b09a75906ec29
           ports:
             - name: http
               containerPort: 8083
